@@ -625,11 +625,19 @@
       </div>
 
       <div class="card">
-        <h2>Reservas Ativas</h2>
+        <div class="card-head">
+          <h2>Reservas Ativas</h2>
+          <div class="toolbar-filters">
+            <input type="text" id="filter-active-res" class="search-input" placeholder="Filtrar cliente ou artigo..." oninput="renderReservas()" />
+            <button class="btn btn-err btn-sm" type="button" onclick="cancelSelectedReservas()">Cancelar Selecionadas</button>
+            <button class="btn btn-err btn-sm" type="button" onclick="cancelAllReservas()">Cancelar Todas</button>
+          </div>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
+                <th style="width: 44px;"><input type="checkbox" id="res-select-all" onchange="toggleAllActiveRes(this.checked)" /></th>
                 <th>Data</th>
                 <th>Cliente</th>
                 <th>Artigo</th>
@@ -816,6 +824,7 @@
   let DB = { stock: [], clientes: [], reservas: [], demos: [], autos: [], historico: [] };
   let BULK_DRAFT = {};
   let AUTO_BUILDER_DRAFT = {};
+  let SELECTED_RES_IDS = {};
   let SELECTED_CLIENT_ID = null;
   let toastTimer = null;
 
@@ -999,7 +1008,7 @@
 
   function syncCurrentQty() {
     const sel = document.getElementById('mov-item');
-    const found = DB.stock.find(function(i) { return String(i.ID) === String(sel.value); });
+    const found = DB.stock.find(function(i) { return String(i.ID).trim() === String(sel.value).trim(); });
     if (found) {
       document.getElementById('mov-qty').value = Number(found.Quantidade) || 0;
     }
@@ -1055,8 +1064,8 @@
     tb.innerHTML = list.map(function(i) {
       const qty = Number(i.Quantidade) || 0;
       const min = Number(i.StockMinimo) || 0;
-      const resCount = activeRes.filter(function(r) { return String(r.ItemID) === String(i.ID); }).reduce(function(a, r) { return a + (Number(r.Quantidade) || 0); }, 0);
-      const demoCount = activeDemo.filter(function(d) { return String(d.ItemID) === String(i.ID); }).reduce(function(a, d) { return a + (Number(d.Quantidade) || 0); }, 0);
+      const resCount = activeRes.filter(function(r) { return String(r.ItemID).trim() === String(i.ID).trim(); }).reduce(function(a, r) { return a + (Number(r.Quantidade) || 0); }, 0);
+      const demoCount = activeDemo.filter(function(d) { return String(d.ItemID).trim() === String(i.ID).trim(); }).reduce(function(a, d) { return a + (Number(d.Quantidade) || 0); }, 0);
 
       let badge = '<span class="badge b-ok">Disponível</span>';
       if (qty < 0) badge = '<span class="badge b-err">Stock negativo</span>';
@@ -1148,15 +1157,16 @@
     let abaixoStock = [];
 
     items.forEach(function(it) {
-      const stockItem = DB.stock.find(function(s) { return String(s.ID) === String(it.itemId); });
-      const avail = stockItem ? (Number(stockItem.Quantidade) || 0) : 0;
+      const stockItem = DB.stock.find(function(s) { return String(s.ID).trim() === String(it.itemId).trim(); });
+      if (!stockItem) return;
+      const avail = Number(stockItem.Quantidade) || 0;
       const desiredQty = Math.max(1, Number(it.quantidade) || 1);
 
-      BULK_DRAFT[it.itemId] = { checked: true, qty: desiredQty };
+      BULK_DRAFT[stockItem.ID] = { checked: true, qty: desiredQty };
       marcados++;
 
       if (desiredQty > avail) {
-        abaixoStock.push((stockItem ? stockItem.Nome : it.itemId) + ' (stock atual: ' + avail + ', ficará ' + (avail - desiredQty) + ')');
+        abaixoStock.push(stockItem.Nome + ' (stock atual: ' + avail + ', ficará ' + (avail - desiredQty) + ')');
       }
     });
 
@@ -1322,7 +1332,7 @@
     Object.keys(AUTO_BUILDER_DRAFT).forEach(function(itemId) {
       const d = AUTO_BUILDER_DRAFT[itemId];
       if (d && d.checked) {
-        itens.push({ itemId: String(itemId), quantidade: Math.max(1, Number(d.qty) || 1) });
+        itens.push({ itemId: String(itemId).trim(), quantidade: Math.max(1, Number(d.qty) || 1) });
       }
     });
 
@@ -1362,7 +1372,7 @@
     tb.innerHTML = list.map(function(a) {
       const items = parseAutoItems(a.ItensJSON);
       const summary = items.map(function(it) {
-        const st = DB.stock.find(function(s) { return String(s.ID) === String(it.itemId); });
+        const st = DB.stock.find(function(s) { return String(s.ID).trim() === String(it.itemId).trim(); });
         const label = st ? st.Nome : it.itemId;
         return '<span class="badge b-info" style="margin:2px 2px 2px 0;">' + label + ' ×' + (Number(it.quantidade) || 1) + '</span>';
       }).join(' ') || '-';
@@ -1400,16 +1410,100 @@
 
   function renderReservas() {
     const tb = document.getElementById('tb-res');
-    const list = DB.reservas.filter(function(r) { return r.Estado === 'Ativa'; });
+    const q = ((document.getElementById('filter-active-res') && document.getElementById('filter-active-res').value) || '').toLowerCase();
+    const list = (DB.reservas || []).filter(function(r) {
+      if (r.Estado !== 'Ativa') return false;
+      if (!q) return true;
+      return String(r.ClienteNome || '').toLowerCase().includes(q) ||
+             String(r.ItemNome || '').toLowerCase().includes(q) ||
+             String(r.Notas || '').toLowerCase().includes(q);
+    });
+
     if (!list.length) {
-      tb.innerHTML = '<tr><td colspan="6" class="empty-row">Sem reservas ativas.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="7" class="empty-row">Sem reservas ativas.</td></tr>';
       return;
     }
+
     tb.innerHTML = list.map(function(r) {
-      return '<tr><td>' + String(r.Data).slice(0, 10) + '</td><td><strong>' + r.ClienteNome + '</strong></td><td>' + r.ItemNome + '</td><td><span class="badge b-warn">' + r.Quantidade + '</span></td><td>' + (r.Notas || '-') + '</td><td class="actions-cell">' +
-        '<button class="btn btn-ok btn-sm" onclick="updReserva(\'' + r.ID + '\', \'Concluida\')">Concluir</button>' +
-        '<button class="btn btn-err btn-sm" onclick="updReserva(\'' + r.ID + '\', \'Cancelada\')">Cancelar</button></td></tr>';
+      const checked = SELECTED_RES_IDS[r.ID] ? ' checked' : '';
+      const rowClass = SELECTED_RES_IDS[r.ID] ? ' class="row-selected"' : '';
+      return '<tr' + rowClass + '>' +
+        '<td><input type="checkbox" class="res-chk" data-id="' + r.ID + '"' + checked + ' onchange="toggleResSelection(\'' + r.ID + '\', this.checked)" /></td>' +
+        '<td>' + String(r.Data).slice(0, 10) + '</td>' +
+        '<td><strong>' + r.ClienteNome + '</strong></td>' +
+        '<td>' + r.ItemNome + '</td>' +
+        '<td><span class="badge b-warn">' + r.Quantidade + '</span></td>' +
+        '<td>' + (r.Notas || '-') + '</td>' +
+        '<td class="actions-cell">' +
+          '<button class="btn btn-ok btn-sm" onclick="updReserva(\'' + r.ID + '\', \'Concluida\')">Concluir</button>' +
+          '<button class="btn btn-err btn-sm" onclick="updReserva(\'' + r.ID + '\', \'Cancelada\')">Cancelar</button>' +
+        '</td>' +
+      '</tr>';
     }).join('');
+  }
+
+  function toggleResSelection(id, checked) {
+    if (checked) SELECTED_RES_IDS[id] = true;
+    else delete SELECTED_RES_IDS[id];
+    renderReservas();
+  }
+
+  function toggleAllActiveRes(checked) {
+    document.querySelectorAll('.res-chk').forEach(function(chk) {
+      const id = chk.getAttribute('data-id');
+      if (checked) SELECTED_RES_IDS[id] = true;
+      else delete SELECTED_RES_IDS[id];
+    });
+    renderReservas();
+  }
+
+  async function cancelSelectedReservas() {
+    const ids = Object.keys(SELECTED_RES_IDS);
+    if (!ids.length) {
+      alert('Selecione pelo menos uma reserva ativa para cancelar.');
+      return;
+    }
+
+    const selecionadas = (DB.reservas || []).filter(function(r) {
+      return r.Estado === 'Ativa' && ids.indexOf(String(r.ID)) !== -1;
+    });
+
+    if (!selecionadas.length) {
+      SELECTED_RES_IDS = {};
+      renderReservas();
+      return;
+    }
+
+    const totalUnidades = selecionadas.reduce(function(acc, r) {
+      return acc + (Number(r.Quantidade) || 0);
+    }, 0);
+
+    const ok = confirm(
+      'Cancelar ' + selecionadas.length + ' reserva(s) selecionada(s) e repor ' + totalUnidades + ' unidade(s) no stock?'
+    );
+    if (!ok) return;
+
+    await postAction({
+      action: 'CANCEL_BULK_RESERVAS',
+      ids: selecionadas.map(function(r) { return r.ID; })
+    });
+
+    SELECTED_RES_IDS = {};
+    const allChk = document.getElementById('res-select-all');
+    if (allChk) allChk.checked = false;
+  }
+
+  async function cancelAllReservas() {
+    const ativas = (DB.reservas || []).filter(function(r) { return r.Estado === 'Ativa'; });
+    if (!ativas.length) {
+      alert('Não existem reservas ativas para cancelar.');
+      return;
+    }
+    const totalUnidades = ativas.reduce(function(acc, r) { return acc + (Number(r.Quantidade) || 0); }, 0);
+    if (!confirm('Cancelar TODAS as ' + ativas.length + ' reserva(s) ativa(s) e repor ' + totalUnidades + ' unidade(s) no stock?')) return;
+
+    await postAction({ action: 'CANCEL_ALL_RESERVAS' });
+    SELECTED_RES_IDS = {};
   }
 
   function renderDemos() {
@@ -1555,18 +1649,18 @@
     }
     const maxItemTotal = Math.max(1, DB.stock.reduce(function(maxV, i) {
       const s = Number(i.Quantidade) || 0;
-      const r = activeRes.filter(function(x) { return x.ItemID === i.ID; }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
-      const d = activeDemo.filter(function(x) { return x.ItemID === i.ID; }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
+      const r = activeRes.filter(function(x) { return String(x.ItemID).trim() === String(i.ID).trim(); }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
+      const d = activeDemo.filter(function(x) { return String(x.ItemID).trim() === String(i.ID).trim(); }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
       return Math.max(maxV, s + r + d);
     }, 1));
 
     tb.innerHTML = DB.stock.map(function(i) {
       const s = Number(i.Quantidade) || 0;
-      const r = activeRes.filter(function(x) { return x.ItemID === i.ID; }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
-      const d = activeDemo.filter(function(x) { return x.ItemID === i.ID; }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
-      const sd = soldDemos.filter(function(x) { return x.ItemID === i.ID; }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
+      const r = activeRes.filter(function(x) { return String(x.ItemID).trim() === String(i.ID).trim(); }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
+      const d = activeDemo.filter(function(x) { return String(x.ItemID).trim() === String(i.ID).trim(); }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
+      const sd = soldDemos.filter(function(x) { return String(x.ItemID).trim() === String(i.ID).trim(); }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
       const totalAtivo = s + r + d;
-      const pct = Math.min(100, Math.round((totalAtivo / maxItemTotal) * 100));
+      const pct = Math.max(0, Math.min(100, Math.round((totalAtivo / maxItemTotal) * 100)));
       return '<tr><td><strong>' + i.Nome + '</strong></td><td>' + s + '</td><td>' + r + '</td><td>' + d + '</td><td>' + sd + '</td><td><strong>' + totalAtivo + '</strong></td><td><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></td></tr>';
     }).join('');
   }
