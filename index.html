@@ -474,7 +474,7 @@
             <div><label>Código</label><input id="item-code" placeholder="Ex: ART-01" /></div>
             <div><label>Nome *</label><input id="item-name" required placeholder="Nome do artigo" /></div>
             <div><label>Categoria</label><input id="item-cat" placeholder="Categoria" /></div>
-            <div><label>Quantidade Inicial *</label><input id="item-qty" type="number" min="0" value="0" required /></div>
+            <div><label>Quantidade Inicial *</label><input id="item-qty" type="number" value="0" required /></div>
             <div><label>Stock Mínimo</label><input id="item-min" type="number" min="0" value="1" /></div>
           </div>
           <div class="form-actions">
@@ -490,7 +490,7 @@
         <form onsubmit="setStockQty(event)">
           <div class="grid-2">
             <div><label>Artigo *</label><select id="mov-item" required onchange="syncCurrentQty()"></select></div>
-            <div><label>Nova Quantidade Exata *</label><input id="mov-qty" type="number" min="0" required placeholder="Escreva a quantidade final" /></div>
+            <div><label>Nova Quantidade Exata *</label><input id="mov-qty" type="number" required placeholder="Escreva a quantidade final (pode ser negativa)" /></div>
           </div>
           <div class="form-actions">
             <button class="btn btn-primary" type="submit">Guardar Quantidade</button>
@@ -564,7 +564,7 @@
               <tr>
                 <th style="width: 44px;"><input type="checkbox" id="bulk-res-all" onchange="toggleAllBulkRes(this.checked)" /></th>
                 <th>Artigo</th>
-                <th>Disponível</th>
+                <th>Stock Atual</th>
                 <th>Qtd. a Reservar</th>
               </tr>
             </thead>
@@ -1059,7 +1059,8 @@
       const demoCount = activeDemo.filter(function(d) { return String(d.ItemID) === String(i.ID); }).reduce(function(a, d) { return a + (Number(d.Quantidade) || 0); }, 0);
 
       let badge = '<span class="badge b-ok">Disponível</span>';
-      if (qty === 0) badge = '<span class="badge b-err">Esgotado</span>';
+      if (qty < 0) badge = '<span class="badge b-err">Stock negativo</span>';
+      else if (qty === 0) badge = '<span class="badge b-err">Esgotado</span>';
       else if (qty <= min) badge = '<span class="badge b-warn">Stock baixo</span>';
 
       return '<tr>' +
@@ -1144,29 +1145,25 @@
 
     const items = parseAutoItems(autoObj.ItensJSON);
     let marcados = 0;
-    let semStock = [];
+    let abaixoStock = [];
 
     items.forEach(function(it) {
       const stockItem = DB.stock.find(function(s) { return String(s.ID) === String(it.itemId); });
       const avail = stockItem ? (Number(stockItem.Quantidade) || 0) : 0;
       const desiredQty = Math.max(1, Number(it.quantidade) || 1);
 
-      if (avail > 0) {
-        const finalQty = Math.min(desiredQty, avail);
-        BULK_DRAFT[it.itemId] = { checked: true, qty: finalQty };
-        marcados++;
-        if (desiredQty > avail) {
-          semStock.push((stockItem ? stockItem.Nome : it.itemId) + ' (ajustado para ' + avail + ' disp.)');
-        }
-      } else {
-        semStock.push((stockItem ? stockItem.Nome : it.itemId) + ' (sem stock)');
+      BULK_DRAFT[it.itemId] = { checked: true, qty: desiredQty };
+      marcados++;
+
+      if (desiredQty > avail) {
+        abaixoStock.push((stockItem ? stockItem.Nome : it.itemId) + ' (stock atual: ' + avail + ', ficará ' + (avail - desiredQty) + ')');
       }
     });
 
     infoEl.style.display = 'block';
     let msg = 'Auto "' + autoObj.Nome + '" aplicado: ' + marcados + ' equipamento(s) marcado(s).';
     if (autoObj.Notas) msg += ' Notas: ' + autoObj.Notas + '.';
-    if (semStock.length) msg += ' Atenção: ' + semStock.join(', ') + '.';
+    if (abaixoStock.length) msg += ' Stock ficará negativo em: ' + abaixoStock.join(', ') + '.';
     infoEl.textContent = msg;
 
     renderBulkReservas();
@@ -1177,12 +1174,11 @@
     const q = (document.getElementById('filter-bulk-res').value || '').toLowerCase();
     const tb = document.getElementById('tb-bulk-res');
     const list = DB.stock.filter(function(i) {
-      return (Number(i.Quantidade) || 0) > 0 &&
-             (String(i.Nome).toLowerCase().includes(q) || String(i.Codigo).toLowerCase().includes(q));
+      return String(i.Nome).toLowerCase().includes(q) || String(i.Codigo).toLowerCase().includes(q);
     });
 
     if (!list.length) {
-      tb.innerHTML = '<tr><td colspan="4" class="empty-row">Sem artigos com stock disponível.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="4" class="empty-row">Sem artigos registados.</td></tr>';
       return;
     }
 
@@ -1195,7 +1191,7 @@
         '<td><input type="checkbox" class="bulk-chk" data-id="' + i.ID + '"' + checkedAttr + ' onchange="updateDraft(\'' + i.ID + '\', \'checked\', this.checked)" /></td>' +
         '<td><strong>' + i.Nome + '</strong></td>' +
         '<td>' + avail + '</td>' +
-        '<td><input type="number" min="1" max="' + avail + '" value="' + draft.qty + '" class="bulk-qty-input" data-id="' + i.ID + '" onchange="updateDraft(\'' + i.ID + '\', \'qty\', this.value)" /></td>' +
+        '<td><input type="number" min="1" value="' + draft.qty + '" class="bulk-qty-input" data-id="' + i.ID + '" onchange="updateDraft(\'' + i.ID + '\', \'qty\', this.value)" /></td>' +
       '</tr>';
     }).join('');
   }
@@ -1249,17 +1245,15 @@
     const selectedItems = [];
     Object.keys(BULK_DRAFT).forEach(function(itemId) {
       if (BULK_DRAFT[itemId] && BULK_DRAFT[itemId].checked) {
-        const stockItem = DB.stock.find(function(x) { return String(x.ID) === String(itemId); });
-        const avail = stockItem ? (Number(stockItem.Quantidade) || 0) : 0;
-        const qty = Number(BULK_DRAFT[itemId].qty) || 0;
-        if (qty > 0 && qty <= avail) {
+        const qty = Math.max(1, Number(BULK_DRAFT[itemId].qty) || 0);
+        if (qty > 0) {
           selectedItems.push({ itemId: itemId, quantidade: qty });
         }
       }
     });
 
     if (!selectedItems.length) {
-      alert('Selecione pelo menos um artigo com quantidade válida dentro do stock disponível.');
+      alert('Selecione pelo menos um artigo com quantidade válida.');
       return;
     }
 
