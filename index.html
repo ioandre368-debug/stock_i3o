@@ -320,7 +320,7 @@
     .search-input { width: 240px; max-width: 100%; background: var(--surface-subtle); }
     .cat-select { width: 175px; max-width: 100%; background: var(--surface-subtle); }
 
-    .form-actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .form-actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
     .btn {
       padding: 10px 18px;
@@ -435,6 +435,19 @@
     .actions-cell { display: flex; gap: 6px; flex-wrap: wrap; }
     .bulk-qty-input { width: 95px; padding: 7px 9px; }
 
+    .auto-pill-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .auto-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 650;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
     .toast {
       position: fixed;
       right: 20px;
@@ -503,6 +516,7 @@
     <div class="nav-inner">
       <button class="active" data-tab="stock" onclick="openTab('stock', this)">Stock</button>
       <button class="admin-only" data-tab="mov" onclick="openTab('mov', this)">Definir Quantidade</button>
+      <button class="admin-only" data-tab="autos" onclick="openTab('autos', this)">Autos de Instalação</button>
       <button class="admin-only" data-tab="reservas" onclick="openTab('reservas', this)">Reservados</button>
       <button class="admin-only" data-tab="demos" onclick="openTab('demos', this)">Demonstração</button>
       <button class="admin-only" data-tab="clientes" onclick="openTab('clientes', this)">Clientes</button>
@@ -595,6 +609,73 @@
       </div>
     </section>
 
+    <!-- SEPARADOR: AUTOS DE INSTALAÇÃO -->
+    <section id="autos" class="tab admin-only">
+      <div class="card highlight">
+        <div class="card-head">
+          <h2 id="auto-form-title">Criar Auto de Instalação (Pacote)</h2>
+          <button class="btn btn-secondary btn-sm" type="button" id="btn-cancel-auto" style="display:none;" onclick="resetAutoForm()">Cancelar Edição</button>
+        </div>
+        <form onsubmit="saveAuto(event)">
+          <input type="hidden" id="auto-edit-id" />
+          <div class="grid-2" style="margin-bottom: 16px;">
+            <div>
+              <label>Nome do Auto *</label>
+              <input id="auto-name" required placeholder="Ex: Auto Instalação Consultório" />
+            </div>
+            <div>
+              <label>Descrição / Notas</label>
+              <input id="auto-desc" placeholder="Ex: Kit completo para montagem padrão" />
+            </div>
+          </div>
+
+          <div class="card-head" style="margin-top: 12px; margin-bottom: 10px;">
+            <h3 style="margin: 0;">Escolher Equipamentos e Quantidades do Auto</h3>
+            <input type="text" id="filter-auto-builder" class="search-input" placeholder="Filtrar equipamentos..." oninput="renderAutoBuilder()" />
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 44px;"><input type="checkbox" id="auto-items-all" onchange="toggleAllAutoBuilder(this.checked)" /></th>
+                  <th>Artigo</th>
+                  <th>Stock Atual</th>
+                  <th>Qtd. no Auto</th>
+                </tr>
+              </thead>
+              <tbody id="tb-auto-builder"></tbody>
+            </table>
+          </div>
+
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Guardar Auto</button>
+            <button class="btn btn-secondary" type="button" onclick="clearAutoBuilderSelection()">Limpar Seleção</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Autos de Instalação Guardados</h2>
+          <input type="text" id="filter-autos" class="search-input" placeholder="Pesquisar auto..." oninput="renderAutosList()" />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nome do Auto</th>
+                <th>Descrição</th>
+                <th>Equipamentos & Quantidades</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tb-autos"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section id="reservas" class="tab admin-only">
       <div class="card">
         <h2>Nova Reserva Simples</h2>
@@ -611,15 +692,27 @@
         </form>
       </div>
 
-      <div class="card">
+      <div class="card highlight">
         <div class="card-head">
-          <h2>Reserva em Massa (Vários Artigos)</h2>
+          <h2>Encomenda / Reserva em Massa (Vários Artigos)</h2>
           <input type="text" id="filter-bulk-res" class="search-input" placeholder="Filtrar artigos..." oninput="renderBulkReservas()" />
         </div>
 
-        <div class="grid-2" style="margin-bottom: 16px;">
-          <div><label>Cliente *</label><select id="bulk-res-cli"></select></div>
-          <div><label>Notas da Reserva em Massa</label><input id="bulk-res-notes" placeholder="Opcional (aplicado a todos os marcados)" /></div>
+        <div class="grid-3" style="margin-bottom: 16px;">
+          <div>
+            <label>Cliente *</label>
+            <select id="bulk-res-cli"></select>
+          </div>
+          <div>
+            <label>Auto de Instalação (Pacote)</label>
+            <select id="bulk-auto-select" onchange="applyAutoToBulk()">
+              <option value="">— Escolher auto (opcional) —</option>
+            </select>
+          </div>
+          <div>
+            <label>Notas da Reserva em Massa</label>
+            <input id="bulk-res-notes" placeholder="Opcional (aplicado a todos os marcados)" />
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -830,7 +923,8 @@
   const ADMIN_PASS = "6969";
 
   let CURRENT_ROLE = null;
-  let DB = { stock: [], clientes: [], reservas: [], demos: [], historico: [] };
+  let DB = { stock: [], clientes: [], reservas: [], demos: [], historico: [], autos: [] };
+  let AUTO_BUILDER_DRAFT = {};
   let BULK_DRAFT = {};
   let SELECTED_CLIENT_ID = null;
   let toastTimer = null;
@@ -841,6 +935,14 @@
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function() { el.classList.remove("show"); }, 2400);
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&")
+      .replace(/</g, "<")
+      .replace(/>/g, ">")
+      .replace(/"/g, """);
   }
 
   function applyRolePermissions(role) {
@@ -932,7 +1034,7 @@
         if (!j || j.status !== 'ok') {
           setStatus('Erro no servidor: ' + (j && j.message ? j.message : 'desconhecido'), false);
         } else {
-          DB = j.data;
+          DB = Object.assign({ stock: [], clientes: [], reservas: [], demos: [], historico: [], autos: [] }, j.data);
           renderAll();
           setStatus('Dados atualizados', false);
         }
@@ -1006,7 +1108,7 @@
     const prev = sel.value;
     const cats = Array.from(new Set(DB.stock.map(function(i) { return String(i.Categoria || "").trim(); }).filter(Boolean))).sort();
     sel.innerHTML = '<option value="">Todas as categorias</option>' + cats.map(function(c) {
-      return '<option value="' + c + '">' + c + '</option>';
+      return '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + '</option>';
     }).join("");
     if (cats.includes(prev)) sel.value = prev;
   }
@@ -1016,6 +1118,8 @@
     renderStock();
     if (CURRENT_ROLE === "admin") {
       renderSelects();
+      renderAutoBuilder();
+      renderAutosList();
       renderBulkReservas();
       renderReservas();
       renderDemos();
@@ -1057,9 +1161,9 @@
       else if (qty <= min) badge = '<span class="badge b-warn">Stock baixo</span>';
 
       return '<tr>' +
-        '<td>' + (i.Codigo || '-') + '</td>' +
-        '<td><strong>' + i.Nome + '</strong></td>' +
-        '<td>' + (i.Categoria || '-') + '</td>' +
+        '<td>' + escapeHtml(i.Codigo || '-') + '</td>' +
+        '<td><strong>' + escapeHtml(i.Nome) + '</strong></td>' +
+        '<td>' + escapeHtml(i.Categoria || '-') + '</td>' +
         '<td><strong>' + qty + '</strong></td>' +
         (isAdmin ? '<td>' + (resCount > 0 ? '<span class="badge b-warn">' + resCount + '</span>' : '0') + '</td>' : '') +
         (isAdmin ? '<td>' + (demoCount > 0 ? '<span class="badge b-info">' + demoCount + '</span>' : '0') + '</td>' : '') +
@@ -1072,7 +1176,7 @@
     ['mov-item', 'res-item', 'demo-item'].forEach(function(id) {
       const sel = document.getElementById(id);
       sel.innerHTML = '<option value="">Selecione um artigo...</option>' + DB.stock.map(function(i) {
-        return '<option value="' + i.ID + '">' + i.Nome + ' (' + i.Quantidade + ' em stock)</option>';
+        return '<option value="' + escapeHtml(i.ID) + '">' + escapeHtml(i.Nome) + ' (' + i.Quantidade + ' em stock)</option>';
       }).join('');
     });
 
@@ -1081,10 +1185,230 @@
       const prev = sel.value;
       sel.innerHTML = '<option value="">Selecione um cliente...</option>' + DB.clientes.map(function(c) {
         const extra = c.Empresa ? ' · ' + c.Empresa : '';
-        return '<option value="' + c.ID + '" data-nome="' + c.Nome + '">' + c.Nome + extra + '</option>';
+        return '<option value="' + escapeHtml(c.ID) + '" data-nome="' + escapeHtml(c.Nome) + '">' + escapeHtml(c.Nome + extra) + '</option>';
       }).join('');
       if (prev) sel.value = prev;
     });
+
+    const autoSel = document.getElementById('bulk-auto-select');
+    if (autoSel) {
+      const prevAuto = autoSel.value;
+      autoSel.innerHTML = '<option value="">— Escolher auto (opcional) —</option>' + (DB.autos || []).map(function(a) {
+        const count = Array.isArray(a.Itens) ? a.Itens.length : 0;
+        return '<option value="' + escapeHtml(a.ID) + '">' + escapeHtml(a.Nome) + ' (' + count + ' art.)</option>';
+      }).join('');
+      if (prevAuto) autoSel.value = prevAuto;
+    }
+  }
+
+  /* --- AUTOS DE INSTALAÇÃO --- */
+  function renderAutoBuilder() {
+    const q = (document.getElementById('filter-auto-builder') ? document.getElementById('filter-auto-builder').value : '').toLowerCase();
+    const tb = document.getElementById('tb-auto-builder');
+    if (!tb) return;
+
+    const list = DB.stock.filter(function(i) {
+      return String(i.Nome).toLowerCase().includes(q) || String(i.Codigo).toLowerCase().includes(q);
+    });
+
+    if (!list.length) {
+      tb.innerHTML = '<tr><td colspan="4" class="empty-row">Sem artigos registados em stock.</td></tr>';
+      return;
+    }
+
+    tb.innerHTML = list.map(function(i) {
+      const draft = AUTO_BUILDER_DRAFT[i.ID] || { checked: false, qty: 1 };
+      const checkedAttr = draft.checked ? ' checked' : '';
+      return '<tr>' +
+        '<td><input type="checkbox" class="auto-chk" data-id="' + escapeHtml(i.ID) + '"' + checkedAttr + ' onchange="updateAutoDraft(\'' + escapeHtml(i.ID) + '\', \'checked\', this.checked)" /></td>' +
+        '<td><strong>' + escapeHtml(i.Nome) + '</strong>' + (i.Codigo ? ' <span style="color:var(--muted);">(' + escapeHtml(i.Codigo) + ')</span>' : '') + '</td>' +
+        '<td>' + (Number(i.Quantidade) || 0) + '</td>' +
+        '<td><input type="number" min="1" value="' + draft.qty + '" class="bulk-qty-input" onchange="updateAutoDraft(\'' + escapeHtml(i.ID) + '\', \'qty\', this.value)" /></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function updateAutoDraft(id, field, val) {
+    if (!AUTO_BUILDER_DRAFT[id]) AUTO_BUILDER_DRAFT[id] = { checked: false, qty: 1 };
+    if (field === 'checked') AUTO_BUILDER_DRAFT[id].checked = Boolean(val);
+    if (field === 'qty') AUTO_BUILDER_DRAFT[id].qty = Math.max(1, Number(val) || 1);
+  }
+
+  function toggleAllAutoBuilder(checked) {
+    document.querySelectorAll('.auto-chk').forEach(function(chk) {
+      chk.checked = checked;
+      updateAutoDraft(chk.getAttribute('data-id'), 'checked', checked);
+    });
+  }
+
+  function clearAutoBuilderSelection() {
+    AUTO_BUILDER_DRAFT = {};
+    const allChk = document.getElementById('auto-items-all');
+    if (allChk) allChk.checked = false;
+    renderAutoBuilder();
+  }
+
+  function resetAutoForm() {
+    document.getElementById('auto-edit-id').value = '';
+    document.getElementById('auto-name').value = '';
+    document.getElementById('auto-desc').value = '';
+    document.getElementById('auto-form-title').textContent = 'Criar Auto de Instalação (Pacote)';
+    document.getElementById('btn-cancel-auto').style.display = 'none';
+    clearAutoBuilderSelection();
+  }
+
+  async function saveAuto(e) {
+    e.preventDefault();
+    const nome = document.getElementById('auto-name').value.trim();
+    const descricao = document.getElementById('auto-desc').value.trim();
+    const editId = document.getElementById('auto-edit-id').value;
+
+    const itens = [];
+    Object.keys(AUTO_BUILDER_DRAFT).forEach(function(itemId) {
+      if (AUTO_BUILDER_DRAFT[itemId] && AUTO_BUILDER_DRAFT[itemId].checked) {
+        const stockItem = DB.stock.find(function(x) { return String(x.ID) === String(itemId); });
+        const qty = Math.max(1, Number(AUTO_BUILDER_DRAFT[itemId].qty) || 1);
+        itens.push({
+          itemId: itemId,
+          itemNome: stockItem ? stockItem.Nome : itemId,
+          quantidade: qty
+        });
+      }
+    });
+
+    if (!itens.length) {
+      alert('Selecione pelo menos um equipamento para o auto de instalação.');
+      return;
+    }
+
+    const ok = await postAction({
+      action: 'SAVE_AUTO',
+      id: editId || '',
+      nome: nome,
+      descricao: descricao,
+      itens: itens
+    });
+
+    if (ok) resetAutoForm();
+  }
+
+  function editAuto(id) {
+    const found = (DB.autos || []).find(function(a) { return String(a.ID) === String(id); });
+    if (!found) return;
+
+    document.getElementById('auto-edit-id').value = found.ID;
+    document.getElementById('auto-name').value = found.Nome || '';
+    document.getElementById('auto-desc').value = found.Descricao || '';
+    document.getElementById('auto-form-title').textContent = 'Editar Auto: ' + found.Nome;
+    document.getElementById('btn-cancel-auto').style.display = '';
+
+    AUTO_BUILDER_DRAFT = {};
+    (found.Itens || []).forEach(function(it) {
+      AUTO_BUILDER_DRAFT[it.itemId] = {
+        checked: true,
+        qty: Math.max(1, Number(it.quantidade) || 1)
+      };
+    });
+
+    renderAutoBuilder();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function deleteAuto(id) {
+    if (!confirm('Apagar este auto de instalação?')) return;
+    await postAction({ action: 'DELETE_AUTO', id: id });
+  }
+
+  function useAutoInBulk(id) {
+    const btn = document.querySelector('nav button[data-tab="reservas"]');
+    openTab('reservas', btn);
+    const sel = document.getElementById('bulk-auto-select');
+    if (sel) {
+      sel.value = id;
+      applyAutoToBulk();
+    }
+  }
+
+  function renderAutosList() {
+    const q = (document.getElementById('filter-autos') ? document.getElementById('filter-autos').value : '').toLowerCase();
+    const tb = document.getElementById('tb-autos');
+    if (!tb) return;
+
+    const list = (DB.autos || []).filter(function(a) {
+      const inItems = (a.Itens || []).some(function(it) {
+        return String(it.itemNome || '').toLowerCase().includes(q);
+      });
+      return String(a.Nome || '').toLowerCase().includes(q) ||
+             String(a.Descricao || '').toLowerCase().includes(q) ||
+             inItems;
+    });
+
+    if (!list.length) {
+      tb.innerHTML = '<tr><td colspan="4" class="empty-row">Sem autos de instalação guardados.</td></tr>';
+      return;
+    }
+
+    tb.innerHTML = list.map(function(a) {
+      const chips = (a.Itens || []).map(function(it) {
+        const stockItem = DB.stock.find(function(x) { return String(x.ID) === String(it.itemId); });
+        const label = stockItem ? stockItem.Nome : it.itemNome;
+        return '<span class="auto-chip">' + escapeHtml(label) + ' <strong>×' + (Number(it.quantidade) || 1) + '</strong></span>';
+      }).join('');
+
+      return '<tr>' +
+        '<td><strong>' + escapeHtml(a.Nome) + '</strong></td>' +
+        '<td>' + escapeHtml(a.Descricao || '-') + '</td>' +
+        '<td><div class="auto-pill-list">' + (chips || '-') + '</div></td>' +
+        '<td class="actions-cell">' +
+          '<button class="btn btn-ok btn-sm" type="button" onclick="useAutoInBulk(\'' + escapeHtml(a.ID) + '\')">Usar na Encomenda</button>' +
+          '<button class="btn btn-secondary btn-sm" type="button" onclick="editAuto(\'' + escapeHtml(a.ID) + '\')">Editar</button>' +
+          '<button class="btn btn-err btn-sm" type="button" onclick="deleteAuto(\'' + escapeHtml(a.ID) + '\')">Apagar</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  /* --- RESERVAS & ENCOMENDA EM MASSA --- */
+  function applyAutoToBulk() {
+    const sel = document.getElementById('bulk-auto-select');
+    const autoId = sel ? sel.value : '';
+    if (!autoId) return;
+
+    const found = (DB.autos || []).find(function(a) { return String(a.ID) === String(autoId); });
+    if (!found) return;
+
+    BULK_DRAFT = {};
+    const semStock = [];
+
+    (found.Itens || []).forEach(function(it) {
+      const stockItem = DB.stock.find(function(x) { return String(x.ID) === String(it.itemId); });
+      const avail = stockItem ? (Number(stockItem.Quantidade) || 0) : 0;
+      const wanted = Math.max(1, Number(it.quantidade) || 1);
+
+      if (stockItem && avail > 0) {
+        BULK_DRAFT[it.itemId] = {
+          checked: true,
+          qty: Math.min(wanted, avail)
+        };
+        if (avail < wanted) {
+          semStock.push(stockItem.Nome + ' (pedido ' + wanted + ', disponível ' + avail + ')');
+        }
+      } else {
+        semStock.push((stockItem ? stockItem.Nome : it.itemNome) + ' (esgotado)');
+      }
+    });
+
+    const notesEl = document.getElementById('bulk-res-notes');
+    if (notesEl && !notesEl.value.trim()) {
+      notesEl.value = 'Auto: ' + found.Nome;
+    }
+
+    renderBulkReservas();
+    if (semStock.length) {
+      alert('Auto "' + found.Nome + '" carregado com alertas de stock:\n- ' + semStock.join('\n- '));
+    } else {
+      showToast('Auto "' + found.Nome + '" carregado');
+    }
   }
 
   function renderBulkReservas() {
@@ -1105,10 +1429,10 @@
       const draft = BULK_DRAFT[i.ID] || { checked: false, qty: 1 };
       const checkedAttr = draft.checked ? ' checked' : '';
       return '<tr>' +
-        '<td><input type="checkbox" class="bulk-chk" data-id="' + i.ID + '"' + checkedAttr + ' onchange="updateDraft(\'' + i.ID + '\', \'checked\', this.checked)" /></td>' +
-        '<td><strong>' + i.Nome + '</strong></td>' +
+        '<td><input type="checkbox" class="bulk-chk" data-id="' + escapeHtml(i.ID) + '"' + checkedAttr + ' onchange="updateDraft(\'' + escapeHtml(i.ID) + '\', \'checked\', this.checked)" /></td>' +
+        '<td><strong>' + escapeHtml(i.Nome) + '</strong></td>' +
         '<td>' + avail + '</td>' +
-        '<td><input type="number" min="1" max="' + avail + '" value="' + draft.qty + '" class="bulk-qty-input" data-id="' + i.ID + '" onchange="updateDraft(\'' + i.ID + '\', \'qty\', this.value)" /></td>' +
+        '<td><input type="number" min="1" max="' + avail + '" value="' + draft.qty + '" class="bulk-qty-input" data-id="' + escapeHtml(i.ID) + '" onchange="updateDraft(\'' + escapeHtml(i.ID) + '\', \'qty\', this.value)" /></td>' +
       '</tr>';
     }).join('');
   }
@@ -1130,6 +1454,8 @@
     BULK_DRAFT = {};
     const allChk = document.getElementById('bulk-res-all');
     if (allChk) allChk.checked = false;
+    const autoSel = document.getElementById('bulk-auto-select');
+    if (autoSel) autoSel.value = '';
     renderBulkReservas();
   }
 
@@ -1159,18 +1485,14 @@
       return;
     }
 
-    for (let idx = 0; idx < selectedItems.length; idx++) {
-      const it = selectedItems[idx];
-      setStatus('A reservar ' + (idx + 1) + ' de ' + selectedItems.length + '...', true);
-      await sendOnePost({
-        action: 'ADD_RESERVA',
-        clienteId: cliSel.value,
-        clienteNome: cliNome,
-        itemId: it.itemId,
-        quantidade: it.quantidade,
-        notas: notes
-      }, 1300);
-    }
+    setStatus('A guardar reserva em massa (' + selectedItems.length + ' artigos)...', true);
+    await sendOnePost({
+      action: 'BULK_RESERVA',
+      clienteId: cliSel.value,
+      clienteNome: cliNome,
+      notas: notes,
+      itens: selectedItems
+    }, 1600);
 
     clearBulkSelection();
     document.getElementById('bulk-res-notes').value = '';
@@ -1187,9 +1509,9 @@
       return;
     }
     tb.innerHTML = list.map(function(r) {
-      return '<tr><td>' + String(r.Data).slice(0, 10) + '</td><td><strong>' + r.ClienteNome + '</strong></td><td>' + r.ItemNome + '</td><td><span class="badge b-warn">' + r.Quantidade + '</span></td><td>' + (r.Notas || '-') + '</td><td class="actions-cell">' +
-        '<button class="btn btn-ok btn-sm" onclick="updReserva(\'' + r.ID + '\', \'Concluida\')">Concluir</button>' +
-        '<button class="btn btn-err btn-sm" onclick="updReserva(\'' + r.ID + '\', \'Cancelada\')">Cancelar</button></td></tr>';
+      return '<tr><td>' + String(r.Data).slice(0, 10) + '</td><td><strong>' + escapeHtml(r.ClienteNome) + '</strong></td><td>' + escapeHtml(r.ItemNome) + '</td><td><span class="badge b-warn">' + r.Quantidade + '</span></td><td>' + escapeHtml(r.Notas || '-') + '</td><td class="actions-cell">' +
+        '<button class="btn btn-ok btn-sm" onclick="updReserva(\'' + escapeHtml(r.ID) + '\', \'Concluida\')">Concluir</button>' +
+        '<button class="btn btn-err btn-sm" onclick="updReserva(\'' + escapeHtml(r.ID) + '\', \'Cancelada\')">Cancelar</button></td></tr>';
     }).join('');
   }
 
@@ -1201,9 +1523,9 @@
       return;
     }
     tb.innerHTML = list.map(function(d) {
-      return '<tr><td>' + String(d.DataInicio).slice(0, 10) + '</td><td><strong>' + d.ClienteNome + '</strong></td><td>' + d.ItemNome + '</td><td><span class="badge b-info">' + d.Quantidade + '</span></td><td>' + (d.Notas || '-') + '</td><td class="actions-cell">' +
-        '<button class="btn btn-primary btn-sm" onclick="sellDemo(\'' + d.ID + '\')">Dar Saída</button>' +
-        '<button class="btn btn-ok btn-sm" onclick="devDemo(\'' + d.ID + '\')">Devolver</button></td></tr>';
+      return '<tr><td>' + String(d.DataInicio).slice(0, 10) + '</td><td><strong>' + escapeHtml(d.ClienteNome) + '</strong></td><td>' + escapeHtml(d.ItemNome) + '</td><td><span class="badge b-info">' + d.Quantidade + '</span></td><td>' + escapeHtml(d.Notas || '-') + '</td><td class="actions-cell">' +
+        '<button class="btn btn-primary btn-sm" onclick="sellDemo(\'' + escapeHtml(d.ID) + '\')">Dar Saída</button>' +
+        '<button class="btn btn-ok btn-sm" onclick="devDemo(\'' + escapeHtml(d.ID) + '\')">Devolver</button></td></tr>';
     }).join('');
   }
 
@@ -1232,12 +1554,12 @@
 
       const contact = [c.Telefone, c.Email].filter(Boolean).join(' · ') || '-';
       return '<tr>' +
-        '<td><strong>' + c.Nome + '</strong></td>' +
-        '<td>' + (c.Empresa || '-') + '</td>' +
-        '<td>' + contact + '</td>' +
+        '<td><strong>' + escapeHtml(c.Nome) + '</strong></td>' +
+        '<td>' + escapeHtml(c.Empresa || '-') + '</td>' +
+        '<td>' + escapeHtml(contact) + '</td>' +
         '<td><span class="badge b-warn">' + resTotal + ' un.</span></td>' +
         '<td><span class="badge b-info">' + demoTotal + ' un.</span></td>' +
-        '<td><button class="btn btn-primary btn-sm" type="button" onclick="openClientDetail(\'' + c.ID + '\', true)">Ver Equipamentos</button></td>' +
+        '<td><button class="btn btn-primary btn-sm" type="button" onclick="openClientDetail(\'' + escapeHtml(c.ID) + '\', true)">Ver Equipamentos</button></td>' +
       '</tr>';
     }).join('');
   }
@@ -1265,9 +1587,9 @@
           ? '<span class="badge b-warn">Ativa</span>'
           : (r.Estado === 'Concluida' ? '<span class="badge b-ok">Concluída</span>' : '<span class="badge b-err">Cancelada</span>');
         const actions = isAtiva
-          ? '<button class="btn btn-ok btn-sm" onclick="updReserva(\'' + r.ID + '\', \'Concluida\')">Concluir</button> <button class="btn btn-err btn-sm" onclick="updReserva(\'' + r.ID + '\', \'Cancelada\')">Cancelar</button>'
+          ? '<button class="btn btn-ok btn-sm" onclick="updReserva(\'' + escapeHtml(r.ID) + '\', \'Concluida\')">Concluir</button> <button class="btn btn-err btn-sm" onclick="updReserva(\'' + escapeHtml(r.ID) + '\', \'Cancelada\')">Cancelar</button>'
           : '-';
-        return '<tr><td>' + String(r.Data).slice(0, 10) + '</td><td><strong>' + r.ItemNome + '</strong></td><td>' + r.Quantidade + '</td><td>' + statusBadge + '</td><td>' + (r.Notas || '-') + '</td><td class="actions-cell">' + actions + '</td></tr>';
+        return '<tr><td>' + String(r.Data).slice(0, 10) + '</td><td><strong>' + escapeHtml(r.ItemNome) + '</strong></td><td>' + r.Quantidade + '</td><td>' + statusBadge + '</td><td>' + escapeHtml(r.Notas || '-') + '</td><td class="actions-cell">' + actions + '</td></tr>';
       }).join('');
     }
 
@@ -1284,9 +1606,9 @@
           ? '<span class="badge b-info">Em Demonstração</span>'
           : (d.Estado === 'Saída Efetuada' ? '<span class="badge b-ok">Saída Efetuada</span>' : '<span class="badge b-warn">Devolvido</span>');
         const actions = isAtiva
-          ? '<button class="btn btn-primary btn-sm" onclick="sellDemo(\'' + d.ID + '\')">Dar Saída</button> <button class="btn btn-ok btn-sm" onclick="devDemo(\'' + d.ID + '\')">Devolver</button>'
+          ? '<button class="btn btn-primary btn-sm" onclick="sellDemo(\'' + escapeHtml(d.ID) + '\')">Dar Saída</button> <button class="btn btn-ok btn-sm" onclick="devDemo(\'' + escapeHtml(d.ID) + '\')">Devolver</button>'
           : '-';
-        return '<tr><td>' + String(d.DataInicio).slice(0, 10) + '</td><td><strong>' + d.ItemNome + '</strong></td><td>' + d.Quantidade + '</td><td>' + statusBadge + '</td><td>' + (d.Notas || '-') + '</td><td class="actions-cell">' + actions + '</td></tr>';
+        return '<tr><td>' + String(d.DataInicio).slice(0, 10) + '</td><td><strong>' + escapeHtml(d.ItemNome) + '</strong></td><td>' + d.Quantidade + '</td><td>' + statusBadge + '</td><td>' + escapeHtml(d.Notas || '-') + '</td><td class="actions-cell">' + actions + '</td></tr>';
       }).join('');
     }
 
@@ -1312,7 +1634,7 @@
       return;
     }
     tb.innerHTML = DB.historico.map(function(h) {
-      return '<tr><td>' + h.Data + '</td><td>' + h.Tipo + '</td><td>' + h.ItemNome + '</td><td><strong>' + h.Quantidade + '</strong></td><td>' + (h.ClienteOuMotivo || '-') + '</td></tr>';
+      return '<tr><td>' + escapeHtml(h.Data) + '</td><td>' + escapeHtml(h.Tipo) + '</td><td>' + escapeHtml(h.ItemNome) + '</td><td><strong>' + h.Quantidade + '</strong></td><td>' + escapeHtml(h.ClienteOuMotivo || '-') + '</td></tr>';
     }).join('');
   }
 
@@ -1348,7 +1670,7 @@
       const sd = soldDemos.filter(function(x) { return x.ItemID === i.ID; }).reduce(function(a, x) { return a + (Number(x.Quantidade) || 0); }, 0);
       const totalAtivo = s + r + d;
       const pct = Math.min(100, Math.round((totalAtivo / maxItemTotal) * 100));
-      return '<tr><td><strong>' + i.Nome + '</strong></td><td>' + s + '</td><td>' + r + '</td><td>' + d + '</td><td>' + sd + '</td><td><strong>' + totalAtivo + '</strong></td><td><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></td></tr>';
+      return '<tr><td><strong>' + escapeHtml(i.Nome) + '</strong></td><td>' + s + '</td><td>' + r + '</td><td>' + d + '</td><td>' + sd + '</td><td><strong>' + totalAtivo + '</strong></td><td><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></td></tr>';
     }).join('');
   }
 
